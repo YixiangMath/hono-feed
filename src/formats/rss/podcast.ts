@@ -235,7 +235,7 @@ export function podcastItemNodes(
 ): Node[] {
   const nodes: Node[] = []
   const duration = itunesDuration(podcast, enclosure)
-  if (duration !== undefined) nodes.push(tag('itunes:duration', String(duration)))
+  if (duration !== undefined) nodes.push(tag('itunes:duration', String(Math.round(duration))))
   if (!podcast) return nodes
 
   if (podcast.explicit !== undefined) {
