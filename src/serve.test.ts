@@ -285,6 +285,24 @@ describe('serveFeed', () => {
     }
   })
 
+  it('keeps the fallback Atom id stable across query-selected self links', async () => {
+    const a = new Hono()
+    const feed = new Feed({
+      title: 't',
+      author: { name: 'a' },
+      updated: new Date('2026-06-29T00:00:00Z'),
+    })
+    a.get('/feed', (c) =>
+      serveFeed(c, feed, { detectFromQuery: true, baseUrl: 'https://example.com' }),
+    )
+    for (const query of ['format=atom', 'format=atom&version=1.0']) {
+      const res = await a.request(`/feed?${query}`)
+      const xml = await res.text()
+      expect(xml).toContain('<id>https://example.com/feed</id>')
+      expect(xml).toContain(`href="https://example.com/feed?${query.replace('&', '&amp;')}"`)
+    }
+  })
+
   it('derives JSON feed_url with custom keys and skips pinned or ignored selectors', async () => {
     const a = new Hono()
     a.get('/feed', (c) =>
