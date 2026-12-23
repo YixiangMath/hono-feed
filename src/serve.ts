@@ -156,7 +156,7 @@ interface Negotiation {
   jsonFeedVersion: JsonFeedVersion | undefined
   versionQueried: boolean
   base: string
-  url: URL
+  selfPath: string
 }
 
 /**
@@ -182,6 +182,7 @@ function resolveNegotiation(c: Context, options: ServeFeedOptions): Negotiation 
   const url = new URL(c.req.url)
   const base = baseUrl ?? url.origin
 
+  const selfQuery = new URLSearchParams()
   let format: FeedFormat
   let negotiated = false
   if (explicitFormat) {
@@ -189,6 +190,7 @@ function resolveNegotiation(c: Context, options: ServeFeedOptions): Negotiation 
   } else {
     let f: FeedFormat | null = null
     if (detectFormatFromQuery) f = formatFromQuery(url.searchParams.get(formatQueryParam))
+    if (f) selfQuery.set(formatQueryParam, f)
     if (!f && detectFromExtension) f = formatFromExtension(url.pathname)
     if (f) {
       format = f
@@ -235,10 +237,21 @@ function resolveNegotiation(c: Context, options: ServeFeedOptions): Negotiation 
         jsonFeedVersion = queried
         versionQueried = true
       }
+      if (versionQueried) selfQuery.set(versionQueryParam, raw)
     }
   }
 
-  return { format, negotiated, rssVersion, atomVersion, jsonFeedVersion, versionQueried, base, url }
+  const selfPath = selfQuery.size ? `${url.pathname}?${selfQuery}` : url.pathname
+  return {
+    format,
+    negotiated,
+    rssVersion,
+    atomVersion,
+    jsonFeedVersion,
+    versionQueried,
+    base,
+    selfPath,
+  }
 }
 
 // WebSub §4: a hub and the feed's self URL can be discovered from `Link` headers as well as from the document, which lets a hub find them without parsing the feed.
@@ -269,7 +282,7 @@ function finishServeFeed(
     jsonFeedVersion,
     versionQueried,
     base,
-    url,
+    selfPath,
   } = negotiation
   const {
     cacheControl = DEFAULT_CACHE_CONTROL,
@@ -283,7 +296,7 @@ function finishServeFeed(
   const resolved: FeedInput = input instanceof Feed ? input.toInput() : input
 
   // Validate with the request-derived feedUrl folded in, so rules that accept it as a fallback (RSS channel <link>, Atom feed id) are satisfiable. Absolutizing against `base` rather than the request origin keeps a relative or internal-only URL out of the document when `baseUrl` is set (e.g. behind a reverse proxy).
-  const feedUrl = absolutize(resolved.options.feedUrl, base) ?? new URL(url.pathname, base).href
+  const feedUrl = absolutize(resolved.options.feedUrl, base) ?? new URL(selfPath, base).href
   validateInput({ options: { ...resolved.options, feedUrl }, items: resolved.items }, format)
   const serializeOpts = {
     pretty,
